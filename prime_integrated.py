@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime
 import os
+import sys
 from pathlib import Path
 import time
 from typing import Callable
@@ -31,7 +32,7 @@ from prime_wake_word import (
     SAMPLE_RATE,
     PrimeWakeWordDetector,
 )
-from speech_to_text_hybrid import PrimeSpeechRecognizer
+from speech_to_text_hybrid import PrimeSpeechRecognizer, SpeechUnavailable
 from voice_engine import PrimeVoice
 
 
@@ -240,6 +241,9 @@ def main() -> None:
         DEFAULT_DISPLAY_NAME,
     )
 
+    runtime = PROJECT_ROOT / "data" / "prime_runtime"
+    runtime.mkdir(parents=True, exist_ok=True)
+    (runtime / "voice_ready.pid").write_text(f"{os.getpid()} {os.getppid()}", encoding="ascii")
     run_startup_offer(
         recorder=recorder,
         recognizer=recognizer,
@@ -259,7 +263,15 @@ def main() -> None:
 
 if __name__ == "__main__":
     try:
-        main()
+        if sys.argv[1:] == ["--check-speech"]:
+            PrimeCoreVoiceGateway.from_project(PROJECT_ROOT).require_ready()
+            PrimeSpeechRecognizer()
+            print("Speech initialized without opening the microphone.")
+        else:
+            main()
+    except SpeechUnavailable as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(2)
     except PrimeCoreGatewayError as error:
         print()
         print(f"PRIME Core startup check failed: {error}")

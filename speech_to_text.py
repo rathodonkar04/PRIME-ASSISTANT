@@ -9,6 +9,7 @@ class PrimeSpeechRecognizer:
             "base.en",
             device="cpu",
             compute_type="int8",
+            local_files_only=True,
         )
 
         print("Speech-recognition model ready.")

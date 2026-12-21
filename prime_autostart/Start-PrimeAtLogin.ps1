@@ -57,7 +57,6 @@ function Get-PrimeVoiceProcesses {
 
 $requiredFiles = @(
     $LauncherPath,
-    $VoiceScript,
     $PowerShellPath,
     $ConfigPath
 )
@@ -138,6 +137,7 @@ try {
         -RedirectStandardError $LauncherErrorLog `
         -PassThru
 
+    $null = $launcherProcess.Handle
     $state = [ordered]@{
         schema_version = 1
         started_at = (Get-Date).ToString("o")

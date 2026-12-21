@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+import threading
 from pathlib import Path
 
 from command_executor import PrimeCommandExecutor
@@ -29,6 +31,16 @@ def main() -> int:
         else default_config_path(PROJECT_ROOT)
     )
     config = load_core_config(config_path, PROJECT_ROOT)
+    runtime = PROJECT_ROOT / "data" / "prime_runtime"
+    runtime.mkdir(parents=True, exist_ok=True)
+    # Lock before constructing DesktopEngine, which performs restart recovery.
+    import msvcrt
+    lock = (runtime / "core.lock").open("a+b")
+    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    # Windows venv launchers can have a wrapper PID distinct from the interpreter.
+    stops = [runtime / f"stop-core-{pid}" for pid in (os.getpid(), os.getppid())]
+    for stop in stops:
+        stop.unlink(missing_ok=True)
     audit_log = AuditLog(config.audit_path)
     executor = PrimeCommandExecutor()
     service = PrimeCoreService(executor, audit_log)
@@ -45,12 +57,25 @@ def main() -> int:
     print("Press Ctrl+C to stop.")
     print()
 
+    finished = threading.Event()
+    def watch_stop():
+        while not finished.wait(0.25):
+            if any(path.exists() for path in stops):
+                server.shutdown()
+                return
+
+    threading.Thread(target=watch_stop, daemon=True).start()
     try:
         server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
         print("\nStopping PRIME Core...")
     finally:
+        finished.set()
         server.server_close()
+        executor.close()
+        for stop in stops:
+            stop.unlink(missing_ok=True)
+        lock.close()
 
     return 0
 

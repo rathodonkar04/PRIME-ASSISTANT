@@ -9,14 +9,14 @@ user at sign-in.
 At each Windows sign-in PRIME will:
 
 1. wait 20 seconds for Windows audio, WSL and the GPU driver;
-2. start or reuse the Parakeet service;
-3. start or reuse PRIME Core and require a verified audit chain;
+2. start or reuse PRIME Core and require a verified audit chain;
+3. try Parakeet in PRIME-STT and allow local Faster-Whisper fallback;
 4. load the personalized `hey_prime_v2` wake-word model;
 5. greet Onkar once according to the time of day;
 6. wait two seconds so its own greeting cannot trigger Silero;
 7. offer one six-second direct-command window without requiring `Hey Prime`;
 8. enter background wake-word mode when that window is silent; and
-9. route accepted commands through Silero, Parakeet and authenticated PRIME
+9. route accepted commands through Silero, hybrid speech recognition and authenticated PRIME
    Core only.
 
 There is no local command-executor fallback.

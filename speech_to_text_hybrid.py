@@ -25,6 +25,10 @@ class ParakeetServiceError(RuntimeError):
     """Raised when the local Parakeet service cannot transcribe audio."""
 
 
+class SpeechUnavailable(RuntimeError):
+    """Neither local speech engine is usable."""
+
+
 class ParakeetServiceClient:
     """Small standard-library client for PRIME's local STT service."""
 
@@ -152,7 +156,7 @@ class ParakeetServiceClient:
 
 
 class PrimeHybridSpeechRecognizer:
-    """Use Parakeet first and lazily load Faster-Whisper on failure."""
+    """Use Parakeet first and load offline Whisper on startup or runtime failure."""
 
     def __init__(
         self,
@@ -176,13 +180,19 @@ class PrimeHybridSpeechRecognizer:
             )
         except ParakeetServiceError as error:
             print("Parakeet service is not currently ready.")
-            print("Faster-Whisper will be loaded if transcription is requested.")
             self.last_metadata = {"startup_warning": str(error)}
+            self._fallback_recognizer()
 
     def _fallback_recognizer(self) -> FasterWhisperRecognizer:
         if self._fallback is None:
             print("Loading Faster-Whisper fallback...")
-            self._fallback = FasterWhisperRecognizer()
+            try:
+                self._fallback = FasterWhisperRecognizer()
+            except Exception as error:
+                raise SpeechUnavailable(
+                    f"Offline Whisper initialization failed ({type(error).__name__}). "
+                    "Check the base.en model cache and Parakeet health. Text commands remain available."
+                ) from error
 
         return self._fallback
 

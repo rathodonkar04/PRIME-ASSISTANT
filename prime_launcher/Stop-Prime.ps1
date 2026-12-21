@@ -56,7 +56,7 @@ function Stop-VerifiedWindowsProcess {
     $processInfo = Get-CimInstance `
         -ClassName Win32_Process `
         -Filter "ProcessId = $ProcessId" `
-        -ErrorAction SilentlyContinue
+        -ErrorAction Stop
 
     if ($null -eq $processInfo) {
         if (-not $Quiet) {
@@ -74,10 +74,29 @@ function Stop-VerifiedWindowsProcess {
             "Refusing to stop PID $ProcessId because its command " +
             "line does not match $Label."
         )
-        return
+        throw "Process identity mismatch. Launcher state preserved."
     }
 
-    Stop-Process -Id $ProcessId -ErrorAction Stop
+    if ($Label -eq "PRIME Core") {
+        $signal = Join-Path $ProjectRoot "data\prime_runtime\stop-core-$ProcessId"
+        New-Item -Path $signal -ItemType File -Force | Out-Null
+        $running = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+        if ($running -and -not $running.WaitForExit(30000)) {
+            throw "Core is still draining work. Retry stop after active jobs finish."
+        }
+    } elseif ($Label -eq "PRIME voice") {
+        # A Windows venv may create a second Python process under the wrapper.
+        $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $ProcessId" -ErrorAction Stop
+        foreach ($child in $children) {
+            if ($child.Name -match '^pythonw?\.exe$' -and $child.CommandLine -like "*$RequiredCommandText*") {
+                Stop-Process -Id $child.ProcessId -ErrorAction Stop
+            }
+        }
+        $parent = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+        if ($parent -and -not $parent.WaitForExit(1000)) { $parent.Kill() }
+    } else {
+        Stop-Process -Id $ProcessId -ErrorAction Stop
+    }
 
     if (-not $Quiet) {
         Write-Host "$Label stopped."
@@ -96,18 +115,26 @@ if (-not (Test-Path -LiteralPath $StatePath)) {
 $state = Get-Content -LiteralPath $StatePath -Raw |
     ConvertFrom-Json
 
-if ($state.schema_version -ne 1) {
+if ($state.schema_version -ne 1 -or $state.project_root -ne $ProjectRoot) {
     throw "Unsupported PRIME launcher state format."
 }
 
+if ($state.PSObject.Properties['voice_pid'] -and $state.voice_pid -gt 0) {
+    Stop-VerifiedWindowsProcess -ProcessId $state.voice_pid -RequiredCommandText (Join-Path $ProjectRoot "prime_integrated.py") -Label "PRIME voice"
+}
 if ($state.core.started_by_launcher -eq $true) {
     Stop-VerifiedWindowsProcess `
         -ProcessId ([int]$state.core.windows_process_id) `
-        -RequiredCommandText "prime_core_server.py" `
+        -RequiredCommandText (Join-Path $ProjectRoot "prime_core_server.py") `
         -Label "PRIME Core"
 }
 
-if ($state.parakeet.started_by_launcher -eq $true) {
+if ($state.parakeet.started_by_launcher -eq $true -and
+    (Get-Process -Id $state.parakeet.windows_process_id -ErrorAction SilentlyContinue)) {
+    $wrapper = Get-CimInstance Win32_Process -Filter "ProcessId = $($state.parakeet.windows_process_id)" -ErrorAction Stop
+    if ($wrapper.CommandLine -notlike "*start_parakeet_service.sh*") {
+        throw "WSL wrapper mismatch. Refusing to stop Parakeet."
+    }
     if (-not (Test-Path -LiteralPath $ParakeetStopScript)) {
         throw "Parakeet stop script is missing."
     }
@@ -115,7 +142,7 @@ if ($state.parakeet.started_by_launcher -eq $true) {
     $wslStopPath = ConvertTo-PrimeWslPath `
         -WindowsPath $ParakeetStopScript
 
-    & $WslExecutable --exec bash $wslStopPath
+    & $WslExecutable --distribution PRIME-STT --user prime --exec bash $wslStopPath
 
     if ($LASTEXITCODE -ne 0) {
         throw "Parakeet did not stop cleanly."

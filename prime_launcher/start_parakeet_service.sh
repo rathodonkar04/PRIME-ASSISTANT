@@ -48,8 +48,13 @@ source "${venv_directory}/bin/activate"
 
 export HF_HOME="${lab_directory}/model_cache/huggingface"
 export NEMO_CACHE_DIR="${lab_directory}/model_cache/nemo"
-export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
 export PYTHONUNBUFFERED=1
+export HF_HUB_OFFLINE=1
+export PRIME_PARAKEET_CHECKPOINT="${lab_directory}/parakeet-unified-en-0.6b.nemo"
+if [[ ! -s "${PRIME_PARAKEET_CHECKPOINT}" ]]; then
+    echo "Missing local Parakeet checkpoint." >&2
+    exit 1
+fi
 
 mkdir -p "${HF_HOME}" "${NEMO_CACHE_DIR}"
 

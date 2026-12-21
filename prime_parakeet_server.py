@@ -126,10 +126,15 @@ class ParakeetEngine:
         print("Loading the model once; please wait...", flush=True)
 
         load_started = time.perf_counter()
-        model = nemo_asr.models.ASRModel.from_pretrained(
-            model_name=model_name,
-            map_location="cpu",
-        )
+        checkpoint = os.environ.get("PRIME_PARAKEET_CHECKPOINT")
+        if checkpoint:
+            model = nemo_asr.models.ASRModel.restore_from(
+                restore_path=checkpoint, map_location="cpu"
+            )
+        else:
+            model = nemo_asr.models.ASRModel.from_pretrained(
+                model_name=model_name, map_location="cpu"
+            )
         model.eval()
         model.freeze()
 

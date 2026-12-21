@@ -1,6 +1,7 @@
 """Read-only diagnostics; no API keys, model download or model loading."""
 from __future__ import annotations
 import json
+import os
 from pathlib import Path
 import sys
 from urllib.request import urlopen
@@ -25,22 +26,57 @@ def check(root):
         client = PrimeCoreClient.from_config(config_path=cfg.config_path, project_root=root,
                                             device_id='prime-laptop', timeout=3)
         health = client.health()
-        results.append(('OK' if health.get('status') == 'ready' else 'CHECK', 'PRIME Core: '+str(health.get('status'))))
+        ready = health.get('status') == 'ready' and health.get('audit_chain') == 'verified'
+        results.append(('OK' if ready else 'CHECK', 'PRIME Core: '+str(health.get('status'))))
+        scheduler = health.get('scheduler', 'unknown')
+        results.append(('OK' if scheduler == 'running' else 'CHECK', 'Scheduler: '+scheduler))
         capabilities = client.capabilities()
         results.append(('INFO', 'Authenticated Core connection succeeded.'))
     except Exception:
-        results.append(('OFFLINE', 'PRIME Core is not reachable or its local configuration needs attention.'))
+        results.append(('ERROR', 'Core connection failed. Check data/prime_core/config.json and logs/prime_core_runtime.err.log.'))
+    runtime = root/'data'/'prime_runtime'
+    try:
+        state = json.loads((runtime/'launcher_state.json').read_text(encoding='utf-8-sig'))
+        status = state.get('voice_status','unknown')
+        pid = int(state.get('voice_pid',0))
+        if pid:
+            import ctypes
+            kernel = ctypes.WinDLL('kernel32')
+            kernel.OpenProcess.restype = ctypes.c_void_p
+            handle = kernel.OpenProcess(0x100000, False, pid)
+            if handle:
+                handle = ctypes.c_void_p(handle)
+                alive = kernel.WaitForSingleObject(handle,0) == 258
+                kernel.CloseHandle(handle)
+            else:
+                alive = False
+            marker = runtime/'voice_ready.pid'
+            if not alive:
+                status = 'offline'
+            elif marker.exists() and str(pid) in marker.read_text().split():
+                status = 'initialized'
+        results.append(('OK' if status=='initialized' else 'INFO', 'Voice: '+status+' at '+state['created_at']))
+        if status=='failed':
+            results.append(('CHECK','See logs/prime_autostart_runtime.err.log and retry the launcher.'))
+    except (OSError, KeyError, ValueError):
+        results.append(('INFO','No current launcher record. Start PRIME to check voice.'))
     try:
         with urlopen('http://127.0.0.1:8765/health', timeout=3) as response:
             health = json.load(response)
         results.append(('INFO','Parakeet health: '+str(health.get('status', 'responding'))))
     except Exception:
-        results.append(('OFFLINE','Parakeet is not reachable. The existing PRIME launcher starts it in WSL.'))
+        results.append(('OFFLINE','Parakeet unreachable. Check wsl.exe --version and the Ubuntu speech environment.'))
+        home = Path(os.getenv('HF_HOME', Path.home()/'.cache/huggingface'))
+        cache = Path(os.getenv('HF_HUB_CACHE', home/'hub'))/'models--Systran--faster-whisper-base.en/snapshots'
+        cached = any(all((p/name).is_file() for name in ('model.bin','config.json','tokenizer.json'))
+                     for p in cache.glob('*'))
+        results.append(('INFO' if cached else 'CHECK','Offline Whisper cache present: '+str(cached)))
     try:
         settings = Provider(root).settings()
         results.append(('INFO', 'AI provider: '+settings['provider']+'; model: '+settings.get('model','')))
         if settings['provider'] != 'offline':
-            results.append(('INFO', 'Credential file present: '+str((Provider(root).directory/(settings['provider']+'_key.dpapi')).is_file())))
+            present = (Provider(root).directory/(settings['provider']+'_key.dpapi')).is_file()
+            results.append(('INFO' if present else 'CHECK', 'Credential file present: '+str(present)))
     except ProviderError as error:
         results.append(('CHECK', str(error)))
     return results
@@ -53,7 +89,9 @@ def main():
     for state, text in rows:
         print(f'{state:8} {text}')
     print('\nThe microphone, sign-in greeting, and paid API access require live Windows checks.')
-    return 1 if any(s=='MISSING' for s,t in rows) else 0
+    if any(s in ('MISSING','ERROR') for s,t in rows):
+        return 1
+    return 2 if any(s in ('CHECK','OFFLINE') for s,t in rows) else 0
 
 
 if __name__ == '__main__':

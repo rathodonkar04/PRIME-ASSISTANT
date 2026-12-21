@@ -14,7 +14,8 @@ from .service import PrimeCoreService
 
 
 class PrimeCoreHTTPServer(ThreadingHTTPServer):
-    daemon_threads = True
+    # Wait for active commands before closing the desktop scheduler.
+    daemon_threads = False
     allow_reuse_address = True
 
     def __init__(
@@ -33,6 +34,7 @@ class PrimeCoreRequestHandler(BaseHTTPRequestHandler):
     """Strict JSON API with per-device bearer authentication."""
 
     server: PrimeCoreHTTPServer
+    timeout = 10
     server_version = "PRIME-Core/1.0"
     sys_version = ""
 

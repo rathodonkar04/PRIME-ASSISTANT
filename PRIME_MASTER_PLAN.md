@@ -65,16 +65,18 @@ Work from top to bottom. Check a task only after recording evidence. Tasks inclu
 
 ## 1. Restore dependable startup · P0
 
+Completed 21 December 2026. See the [Phase 1 verification report](PHASE1_REPORT.md) and [launcher guide](prime_launcher/README_PRIME_LAUNCHER.md).
+
 **Implementation area** — prime_launcher, prime_autostart, prime_desktop/doctor.py, speech_to_text_hybrid.py
 
-- [ ] **01** Inventory the active Windows and WSL entry points, startup account, dependencies, model paths, scheduled task and ports. Separate production files from candidate copies.
-- [ ] **02** Back up settings, models, source and a consistent SQLite snapshot. Restore into a scratch directory and verify sample records before migrations.
-- [ ] **03** Put source and dependency versions under Git. Exclude credentials, local databases, recordings, logs and model weights. Record baseline tests.
-- [ ] **04** Reproduce the Parakeet failure under the launch account. Check WSL distribution, path conversion, NeMo environment, server, model resources and logs. Fix the first verified failure.
-- [ ] **05** Launch Core and the scheduler independently of speech and AI. Allow typed commands during loading and outages.
-- [ ] **06** Select Faster-Whisper on primary startup failure. Test with networking disabled. Fall back to text if neither model loads and allow recovery without restarting Core.
-- [ ] **07** Fix shutdown ordering and process ownership. Prevent duplicate listeners and workers. Preserve exit codes and respect intentional stops.
-- [ ] **08** Report separate Core, scheduler, voice and provider states, last error and recovery actions in diagnostics. Distinguish an intentionally disabled provider from a broken one.
+- [x] **01** Inventory the active Windows and WSL entry points, startup account, dependencies, model paths, scheduled task and ports. Separate production files from candidate copies.
+- [x] **02** Back up settings, models, source and a consistent SQLite snapshot. Restore into a scratch directory and verify sample records before migrations.
+- [x] **03** Put source and dependency versions under Git. Exclude credentials, local databases, recordings, logs and model weights. Record baseline tests.
+- [x] **04** Reproduce the Parakeet failure under the launch account. Check WSL distribution, path conversion, NeMo environment, server, model resources and logs. Fix the first verified failure.
+- [x] **05** Launch Core and the scheduler independently of speech and AI. Allow typed commands during loading and outages.
+- [x] **06** Select Faster-Whisper on primary startup failure. Test with networking disabled. Fall back to text if neither model loads and allow recovery without restarting Core.
+- [x] **07** Fix shutdown ordering and process ownership. Prevent duplicate listeners and workers. Preserve exit codes and respect intentional stops.
+- [x] **08** Report separate Core, scheduler, voice and provider states, last error and recovery actions in diagnostics. Distinguish an intentionally disabled provider from a broken one.
 
 **Acceptance test** — Pass three cold starts, including a forced primary speech outage. Demonstrate a typed command and reminder with both speech engines unavailable.
 

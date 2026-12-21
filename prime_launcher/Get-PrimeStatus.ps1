@@ -35,7 +35,7 @@ if ($null -eq $parakeet) {
     Write-Host "Parakeet: STOPPED OR UNAVAILABLE"
 }
 else {
-    Write-Host "Parakeet: READY"
+    Write-Host "Parakeet: $($parakeet.status)"
     Write-Host "  Model: $($parakeet.model)"
     Write-Host "  Device: $($parakeet.device)"
     Write-Host "  Precision: $($parakeet.precision)"
@@ -45,7 +45,8 @@ if ($null -eq $core) {
     Write-Host "PRIME Core: STOPPED OR UNAVAILABLE"
 }
 else {
-    Write-Host "PRIME Core: READY"
+    Write-Host "PRIME Core: $($core.status)"
+    if ($core.PSObject.Properties['scheduler']) { Write-Host "  Scheduler: $($core.scheduler)" }
     Write-Host "  Version: $($core.version)"
     Write-Host "  Audit chain: $($core.audit_chain)"
     Write-Host "  Capabilities: $($core.capability_count)"

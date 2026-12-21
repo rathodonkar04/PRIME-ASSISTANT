@@ -26,13 +26,13 @@ class PrimeLauncherTests(unittest.TestCase):
         }
         self.assertTrue(required.issubset({p.name for p in ROOT.iterdir()}))
 
-    def test_start_order_is_parakeet_core_voice(self):
+    def test_start_order_is_core_then_optional_speech(self):
         source = self.read("Start-Prime.ps1")
-        parakeet = source.index("[1/3]")
-        core = source.index("[2/3]")
+        parakeet = source.index("[2/3] Starting Parakeet")
+        core = source.index("[1/3] Starting PRIME Core")
         voice = source.index("[3/3]")
-        self.assertLess(parakeet, core)
-        self.assertLess(core, voice)
+        self.assertLess(core, parakeet)
+        self.assertLess(parakeet, voice)
 
     def test_health_checks_are_loopback_only(self):
         source = self.read("Start-Prime.ps1")

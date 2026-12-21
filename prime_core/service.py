@@ -219,7 +219,9 @@ class PrimeCoreService:
         return capabilities
 
     def health(self) -> dict[str, Any]:
+        worker = getattr(getattr(self.executor, "desktop", None), "worker", None)
         return {
+            "scheduler": "running" if worker and worker.is_alive() else "offline",
             "status": "ready",
             "service": "prime-core",
             "version": SERVICE_VERSION,
